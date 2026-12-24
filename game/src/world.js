@@ -106,34 +106,40 @@ export function createWorld(seed = 7) {
     world.lamps.push({ x, y });
   }
   for (const [x, y, text] of [
-    [820, 1710, 'Mirrormere →'], [620, 1620, '↑ Windmill Hill'], [1560, 1690, '← Emberwick'],
+    [1185, 1902, 'Mirrormere →'], [582, 1758, '↑ Windmill Hill'], [1560, 1690, '← Emberwick'],
     [1900, 810, 'Stone Ruins →'], [1640, 1500, 'Boat dock'], [2980, 2020, 'Gullspire Light →'],
   ]) world.signs.push({ x, y, text });
 
   // Trees: dense Whisperwood, scattered groves elsewhere, kept off roads/water.
+  const npcHomes = [[700, 1795], [640, 1885], [715, 620], [1495, 1515], [3145, 2095], [795, 1715]];
   const clearOfRoads = (x, y, m) => ROADS.every((r) => polyDist(x, y, r.pts) > m)
+    && BRIDGES.every((b) => segDist(x, y, b.x1, b.y1, b.x2, b.y2) > 96)
+    && world.signs.every((sg) => dist(x, y, sg.x, sg.y) > 98)
+    && npcHomes.every(([hx, hy]) => dist(x, y, hx, hy) > 78)
+    && dist(x, y, 1585, 1535) > 110
     && dist(x, y, 700, 1750) > 360 && !isWater(x, y) && y > 330;
   let guard = 0;
-  while (world.trees.length < 430 && guard++ < 9000) {
+  while (world.trees.length < 430 && guard++ < 24000) {
     const inForest = rand() < 0.55;
     const x = inForest ? 90 + rand() * 900 : 90 + rand() * (WORLD.w - 180);
     const y = inForest ? 360 + rand() * 1150 : 360 + rand() * (WORLD.h - 520);
-    if (!clearOfRoads(x, y, 52)) continue;
+    if (!clearOfRoads(x, y, 82)) continue;
     const aprons = [[650, 540, 150], [3200, 2140, 160], [2960, 640, 190], [2080, 1420, 150], [1500, 1535, 130], [1900, 470, 130]];
     if (aprons.some(([ax, ay, ar]) => dist(x, y, ax, ay) < ar)) continue;
-    if (world.trees.some((t) => dist(x, y, t.x, t.y) < 44)) continue;
+    if (world.trees.some((t) => dist(x, y, t.x, t.y) < 40)) continue;
     const pine = y < 900 || rand() < 0.35;
     world.trees.push({ x, y, r: 26 + rand() * 20, pine, shade: rand() });
   }
   guard = 0;
-  while (world.rocks.length < 90 && guard++ < 3000) {
+  while (world.rocks.length < 90 && guard++ < 6000) {
     const x = 80 + rand() * (WORLD.w - 160), y = 300 + rand() * (WORLD.h - 420);
-    if (isWater(x, y) || !clearOfRoads(x, y, 62)) continue;
+    if (isWater(x, y) || !clearOfRoads(x, y, 84)) continue;
     world.rocks.push({ x, y, r: 12 + rand() * 22, shade: rand() });
   }
-  for (let i = 0; i < 700; i++) {
+  for (let i = 0; i < 430; i++) {
     const x = 60 + rand() * (WORLD.w - 120), y = 380 + rand() * (WORLD.h - 520);
-    if (isWater(x, y)) continue;
+    if (isWater(x, y) || onBridge(x, y) || ROADS.some((r) => polyDist(x, y, r.pts) < 30)) continue;
+    if (dist(x, y, 700, 1780) < 165) continue;
     world.flowers.push({ x, y, hue: Math.floor(rand() * 5), s: 2.4 + rand() * 2.4 });
   }
   for (let i = 0; i < 260; i++) { // reeds hug the lake shore and the marsh
@@ -148,7 +154,9 @@ export function createWorld(seed = 7) {
   // Fences along the village fields and the dock path.
   for (let i = 0; i < 9; i++) world.fences.push({ x: 330 + i * 46, y: 2070, horiz: true });
   for (let i = 0; i < 7; i++) world.fences.push({ x: 1080, y: 1900 + i * 46, horiz: false });
-  for (let i = 0; i < 6; i++) world.crates.push({ x: 1460 + rand() * 70, y: 1470 + rand() * 90, s: 22 + rand() * 14 });
+  for (const [x, y, s] of [[1392, 1592, 30], [1426, 1602, 26], [1406, 1628, 24], [1440, 1636, 20]]) {
+    world.crates.push({ x, y, s });
+  }
 
   // Star shards: 24, spread over every biome, some begging a detour.
   const shardSpots = [
@@ -165,7 +173,7 @@ export function createWorld(seed = 7) {
     { id: 'tomas', name: 'Tomas the Miller', x: 715, y: 620, color: '#4a6b8a', hat: 'cap', wander: 50 },
     { id: 'wren', name: 'Wren the Fisher', x: 1495, y: 1515, color: '#3f7a6a', hat: 'brim', wander: 34 },
     { id: 'keeper', name: 'Keeper Odile', x: 3145, y: 2095, color: '#31435c', hat: 'bun', wander: 30 },
-    { id: 'pip', name: 'Pip', x: 780, y: 1720, color: '#c98f3d', hat: 'cap', wander: 120 },
+    { id: 'pip', name: 'Pip', x: 795, y: 1715, color: '#c98f3d', hat: 'cap', wander: 46 },
   ];
   for (const n of world.npcs) { n.homeX = n.x; n.homeY = n.y; n.phase = rand() * 9; }
 
@@ -229,6 +237,21 @@ export function findRoute(world, sx, sy, tx, ty, mode = 'foot') {
     if (!passCache.has(k)) passCache.set(k, !blockedAt(world, cx * CELL + CELL / 2, cy * CELL + CELL / 2, 15, mode));
     return passCache.get(k);
   };
+  // Roads are cheap, hugging a shoreline is dear: the golden route should
+  // read as a road journey, not a cross-country skirt along the water.
+  const costCache = new Map();
+  const cellCost = (cx, cy) => {
+    const k = cy * GW + cx;
+    if (costCache.has(k)) return costCache.get(k);
+    const x = cx * CELL + CELL / 2, y = cy * CELL + CELL / 2;
+    let c = 1;
+    if (mode !== 'boat') {
+      if (onBridge(x, y) || ROADS.some((r) => polyDist(x, y, r.pts) < 30)) c = 0.3;
+      else if ([[52, 0], [-52, 0], [0, 52], [0, -52]].some(([dx, dy]) => isWater(x + dx, y + dy) && !onBridge(x + dx, y + dy))) c = 2.6;
+    } else if (dist(x, y, ISLAND.x, ISLAND.y) < ISLAND.r + 46) c = 1.8;
+    costCache.set(k, c);
+    return c;
+  };
   const start = [clamp(Math.floor(sx / CELL), 0, GW - 1), clamp(Math.floor(sy / CELL), 0, GH - 1)];
   let goal = [clamp(Math.floor(tx / CELL), 0, GW - 1), clamp(Math.floor(ty / CELL), 0, GH - 1)];
   // A goal the traveller cannot stand on (a shrine seen from a boat, a
@@ -248,7 +271,7 @@ export function findRoute(world, sx, sy, tx, ty, mode = 'foot') {
   }
   const key = (x, y) => y * GW + x;
   const came = new Map(), gScore = new Map();
-  const h = (x, y) => Math.hypot(x - goal[0], y - goal[1]);
+  const h = (x, y) => Math.hypot(x - goal[0], y - goal[1]) * 0.3;
   const heap = [];   // [f, key] min-heap
   const push = (f, k) => {
     heap.push([f, k]);
@@ -288,7 +311,8 @@ export function findRoute(world, sx, sy, tx, ty, mode = 'foot') {
       const nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) continue;
       if (!(nx === goal[0] && ny === goal[1]) && !pass(nx, ny)) continue;
-      const nk = key(nx, ny), g = gScore.get(bestK) + Math.hypot(dx, dy);
+      if (dx && dy && (!pass(cx + dx, cy) || !pass(cx, cy + dy))) continue; // no corner-cutting past water
+      const nk = key(nx, ny), g = gScore.get(bestK) + Math.hypot(dx, dy) * cellCost(nx, ny);
       if (g < (gScore.get(nk) ?? Infinity)) {
         gScore.set(nk, g); came.set(nk, bestK); push(g + h(nx, ny), nk);
       }
@@ -302,10 +326,15 @@ function simplifyRoute(world, pts, mode) {
   let anchor = 0;
   for (let i = 2; i < pts.length; i++) {
     const [ax, ay] = pts[anchor], [bx, by] = pts[i];
-    let clear = true;
+    // Cap shortcut length so the drawn route keeps hugging road bends
+    // instead of cutting a straight chord across the fields.
+    let clear = dist(ax, ay, bx, by) < 300;
     const steps = Math.ceil(dist(ax, ay, bx, by) / 14);
     for (let s = 1; s < steps; s++) {
-      if (blockedAt(world, ax + (bx - ax) * s / steps, ay + (by - ay) * s / steps, 24, mode)) { clear = false; break; }
+      const px = ax + (bx - ax) * s / steps, py = ay + (by - ay) * s / steps;
+      if (blockedAt(world, px, py, 24, mode)) { clear = false; break; }
+      if (mode !== 'boat' && !onBridge(px, py)
+        && [[34, 0], [-34, 0], [0, 34], [0, -34]].some(([dx, dy]) => isWater(px + dx, py + dy) && !onBridge(px + dx, py + dy))) { clear = false; break; }
     }
     if (!clear) { out.push(pts[i - 1]); anchor = i - 1; }
   }
@@ -370,7 +399,14 @@ export function refreshRoute(game) {
   const key = `${game.stage}:${t.label}:${mode}:${Math.floor(game.player.x / 400)},${Math.floor(game.player.y / 400)}`;
   if (key === game.routeTargetKey && game.route) return;
   game.routeTargetKey = key;
-  game.route = findRoute(game.world, game.player.x, game.player.y, t.x, t.y, mode);
+  if (mode === 'boat' && dist(t.x, t.y, ISLAND.x, ISLAND.y) < ISLAND.r + 40) {
+    const a = Math.atan2(game.player.y - ISLAND.y, game.player.x - ISLAND.x);
+    const lx = ISLAND.x + Math.cos(a) * (ISLAND.r + 42), ly = ISLAND.y + Math.sin(a) * (ISLAND.r + 42);
+    const leg = findRoute(game.world, game.player.x, game.player.y, lx, ly, mode);
+    game.route = leg ? [...leg, [t.x, t.y]] : null;
+  } else {
+    game.route = findRoute(game.world, game.player.x, game.player.y, t.x, t.y, mode);
+  }
 }
 
 function say(game, lines, onDone) {
@@ -410,8 +446,8 @@ export function nearestInteract(game) {
   }
   // People and beacons outrank vehicles: E beside the keeper talks, even
   // with Bramble standing close.
-  const bonus = (o) => o.kind === 'talk' ? 34 : o.kind === 'beacon' ? 30
-    : (o.kind === 'mount' || o.kind === 'board') && o.d < 24 ? 44 : 0;
+  const bonus = (o) => o.kind === 'talk' ? 64 : o.kind === 'beacon' ? 58
+    : (o.kind === 'mount' || o.kind === 'board') && o.d < 24 ? 10 : 0;
   options.sort((a, b) => (a.d - bonus(a)) - (b.d - bonus(b)));
   return options[0] || null;
 }

@@ -148,3 +148,29 @@ test('star shards collect on touch and count up', () => {
   assert.equal(game.shards, 1);
   assert.ok(shard.taken);
 });
+
+test('routes follow roads, keep off water, and props clear bridges/signs', () => {
+  const world = createWorld(7);
+  const route = findRoute(world, 2220, 1945, 3145, 2095, 'foot');
+  assert.ok(route && route.length >= 3, 'road route has waypoints');
+  for (let i = 0; i + 1 < route.length; i++) {
+    const [ax, ay] = route[i], [bx, by] = route[i + 1];
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+      assert.ok(!isWater(x, y) || onBridge(x, y), `route stays dry at ${Math.round(x)},${Math.round(y)}`);
+    }
+  }
+  const segD = (px, py, b) => {
+    const dx = b.x2 - b.x1, dy = b.y2 - b.y1;
+    const t = Math.max(0, Math.min(1, ((px - b.x1) * dx + (py - b.y1) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(px - b.x1 - dx * t, py - b.y1 - dy * t);
+  };
+  for (const tree of world.trees) {
+    for (const b of [{ x1: 1300, y1: 1760, x2: 1560, y2: 1760 }, { x1: 1880, y1: 880, x2: 2140, y2: 880 }, { x1: 2120, y1: 1910, x2: 2320, y2: 1980 }]) {
+      assert.ok(segD(tree.x, tree.y, b) > 90, 'no tree on a bridge');
+    }
+    for (const sign of world.signs) assert.ok(Math.hypot(tree.x - sign.x, tree.y - sign.y) > 90, 'no tree on a sign');
+  }
+  // Crates keep clear of Wren and the dock path.
+  for (const c of world.crates) assert.ok(Math.hypot(c.x - 1495, c.y - 1515) > 70, 'crates clear of Wren');
+});
